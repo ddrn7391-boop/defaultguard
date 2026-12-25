@@ -36,6 +36,8 @@ object Guard {
         val db = Store(c)
         try {
             val rules = db.rules().filter { it.enabled }
+            val online = Access.online()
+            val granted = Access.granted()
             val pending = mutableListOf<Rule>()
             for (r in rules) {
                 currentCoroutineContext().ensureActive()
@@ -45,12 +47,15 @@ object Guard {
                 val retry = db.retry(k)
                 val state = when {
                     s.candidates.none { it.id().flattenToString() == r.target } -> "暂停 · 目标不可用或不匹配"
-                    r.router -> if (s.current == ComponentName(c, Router::class.java))
-                        "分发器接管 · 探针命中" else "分发器未命中 · 需手动选择"
+                    r.router && s.current == ComponentName(c, Router::class.java) -> {
+                        db.retry(k, Retry())
+                        "分发器接管 · 探针命中"
+                    }
+                    r.router && !r.repairRouter -> "分发器未命中 · 需手动选择"
                     k.wildcard || k.mime == Routing.generic -> "不支持通用类型系统写入"
-                    rules.count { !it.router && it.kind.mime == k.mime } > 1 -> "同 MIME 冲突 · 请改分发"
-                    !Access.online() -> "服务离线或权限已失效"
-                    !Access.granted() -> "等待授权或非 Shell 模式"
+                    rules.any { it.kind != k && it.kind.mime == k.mime && (!it.router || !r.router) } -> "同 MIME 冲突 · 请改分发"
+                    !online -> "服务离线或权限已失效"
+                    !granted -> "等待授权或非 Shell 模式"
                     now == r.target || (k.browser && s.current?.packageName == ComponentName.unflattenFromString(r.target)?.packageName) -> {
                         db.retry(k, Retry())
                         "后台自动恢复 · 当前解析一致，等待真机验证"
@@ -70,16 +75,18 @@ object Guard {
                         if (r !in db.rules() || !Access.granted()) continue
                         val k = r.kind
                         val s = c.inspect(probe(k))
-                        val target = ComponentName.unflattenFromString(r.target)!!
+                        val target = if (r.router) ComponentName(c, Router::class.java)
+                            else ComponentName.unflattenFromString(r.target)!!
                         val set = s.candidates.map { it.id() }.toTypedArray()
-                        if (target !in set || s.current == target) continue
+                        if (target !in set || s.current == target || set.none { it.flattenToString() == r.target }) continue
+                        if (r !in db.rules()) continue
                         val result = service.applyChoice(k.mime, target, set, s.candidates.maxOf { it.match },
                             android.os.Process.myUserHandle().hashCode())
                         val after = c.inspect(probe(k)).current
                         val ok = if (k.browser) after?.packageName == target.packageName else after == target
                         val message = if (ok && result.isEmpty()) "后台恢复后探针一致 · 待真机验证"
                             else "恢复失败 · ${result.ifEmpty { "回读不一致" }}"
-                        db.retry(k, if (ok) Retry() else db.retry(k).failed(System.currentTimeMillis()))
+                        db.retry(k, if (ok && result.isEmpty()) Retry() else db.retry(k).failed(System.currentTimeMillis()))
                         db.record(k, message, after?.flattenToString() ?: "无确定解析", true)
                         pending.remove(r)
                     }

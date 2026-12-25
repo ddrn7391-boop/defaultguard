@@ -37,7 +37,7 @@ object Catalog {
     }
 }
 
-data class Rule(val kind: Kind, val target: String, val enabled: Boolean = true, val router: Boolean = false)
+data class Rule(val kind: Kind, val target: String, val enabled: Boolean = true, val router: Boolean = false, val repairRouter: Boolean = false)
 
 object Routing {
     const val generic = "application/octet-stream"

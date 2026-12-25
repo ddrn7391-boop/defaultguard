@@ -25,7 +25,7 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <activity android:name=".Router" android:exported="true" android:excludeFromRecents="true"
+        <activity android:name=".Router" android:enabled="false" android:exported="true" android:excludeFromRecents="true"
             android:label="守护分发器">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>

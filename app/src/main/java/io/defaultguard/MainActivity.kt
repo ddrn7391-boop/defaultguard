@@ -19,8 +19,8 @@ import rikka.shizuku.Shizuku
 class MainActivity : ComponentActivity() {
     private val vm by viewModels<Dashboard>()
     private val permission = Shizuku.OnRequestPermissionResultListener { _, _ -> vm.refresh(false) }
-    override fun onCreate(state: Bundle?) {
-        super.onCreate(state)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Shizuku.addRequestPermissionResultListener(permission)
         setContent {
@@ -62,7 +62,17 @@ class MainActivity : ComponentActivity() {
             if (uri != null) scope.launch {
                 runCatching {
                     val parsed = withContext(Dispatchers.IO) {
-                        val data = checkNotNull(contentResolver.openInputStream(uri)).use { it.readNBytes(128001) }
+                        val data = checkNotNull(contentResolver.openInputStream(uri)).use { input ->
+                            val output = java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(4096)
+                            while (true) {
+                                val size = input.read(buffer)
+                                if (size < 0) break
+                                require(output.size() + size <= 128000)
+                                output.write(buffer, 0, size)
+                            }
+                            output.toByteArray()
+                        }
                         v.db.decode(data.decodeToString())
                     }
                     importing = true
@@ -195,6 +205,7 @@ class MainActivity : ComponentActivity() {
                     .reduce { a,b -> a.intersect(b) }.filter { it.packageName != packageName }
             }
             var route by remember { mutableStateOf(picker.any { it.wildcard || it.mime == Routing.generic }) }
+            var repair by remember { mutableStateOf(false) }
             AlertDialog(onDismissRequest = { picker = emptyList() }, title = { Text("选择目标组件") },
                 text = {
                     Column {
@@ -202,10 +213,14 @@ class MainActivity : ComponentActivity() {
                             Checkbox(route, { route = it }, enabled = picker.none { it.wildcard || it.mime == Routing.generic })
                             Text("文件分发接管\n需手动设分发器为默认")
                         }
+                        if (route && picker.none { it.wildcard || it.mime == Routing.generic }) Row {
+                            Checkbox(repair, { repair = it })
+                            Text("授权 Shell 定期恢复分发器为该 MIME 的系统首选")
+                        }
                         if (options.isEmpty()) Text("无共同候选，请缩小范围")
                         LazyColumn { items(options) { id ->
                             TextButton({
-                                confirm = picker.map { Rule(it, id.flattenToString(), router = route) }
+                                confirm = picker.map { Rule(it, id.flattenToString(), router = route, repairRouter = route && repair) }
                                 picker = emptyList()
                             }) { Text(id.flattenToShortString()) }
                         } }
@@ -217,7 +232,7 @@ class MainActivity : ComponentActivity() {
             AlertDialog(onDismissRequest = { dismiss() }, title = { Text(if (importing) "替换全部本地规则？" else "确认更新目标？") },
                 text = { Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text("启用的系统规则将定期尝试写入。解除后不会撤销已有系统选择。")
-                    list.forEach { Text("${it.kind.ext} · ${if (!it.enabled) "关闭" else if (it.router) "分发" else "系统"} → ${it.target}") }
+                    list.forEach { Text("${it.kind.ext} · ${if (!it.enabled) "关闭" else if (it.repairRouter) "分发并重设系统首选" else if (it.router) "分发" else "系统"} → ${it.target}") }
                 } }, confirmButton = { Button({ v.save(list, importing); dismiss() }) { Text("确认") } },
                 dismissButton = { TextButton({ dismiss() }) { Text("取消") } })
         }

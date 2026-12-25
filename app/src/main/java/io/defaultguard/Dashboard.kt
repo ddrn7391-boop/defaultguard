@@ -28,14 +28,16 @@ class Dashboard(private val app: Application) : AndroidViewModel(app) {
     var revision by mutableIntStateOf(0)
     var running by mutableStateOf(false)
     private var again = false
+    private var needsCheck = false
 
     fun refresh(reconcile: Boolean = true) {
-        if (running) { again = true; return }
+        if (running) { again = true; needsCheck = needsCheck || reconcile; return }
         running = true
         viewModelScope.launch {
             try {
                 val kinds = (Catalog.types + rules.map { it.kind }).distinct()
                 snapshots = withContext(Dispatchers.IO) {
+                    db.syncRouter()
                     Guard.schedule(app)
                     if (reconcile) Guard.checkAll(app)
                     kinds.associateWith { app.inspect(probe(it)) }
@@ -50,7 +52,7 @@ class Dashboard(private val app: Application) : AndroidViewModel(app) {
                 message = "检查失败 · ${e.message}"
             } finally {
                 running = false
-                if (again) { again = false; refresh() }
+                if (again) { again = false; val check = needsCheck; needsCheck = false; refresh(check) }
             }
         }
     }
