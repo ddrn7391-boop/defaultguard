@@ -22,7 +22,15 @@ jobs:
       - run: >-
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;35.0.0' platform-tools
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew assembleDebug testDebugUnitTest lintDebug :app:assembleDebugAndroidTest --continue --stacktrace
+      - run: ./gradlew assembleDebug lintDebug :app:assembleDebugAndroidTest --continue --stacktrace
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-4.16-api36
+      - name: JVM and Robolectric tests
+        id: tests
+        continue-on-error: true
+        run: ./gradlew testDebugUnitTest || ./gradlew testDebugUnitTest
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -35,3 +43,6 @@ jobs:
           arch: x86_64
           script: |
             bash scripts/emulator.sh
+      - name: Require JVM tests
+        if: steps.tests.outcome == 'failure'
+        run: exit 1
