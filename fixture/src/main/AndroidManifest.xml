@@ -1,5 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application android:label="${applicationId}" android:allowBackup="false">
+        <activity android:name="io.fixture.Sender" android:exported="true"/>
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.samples" android:grantUriPermissions="true" android:exported="false">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/files"/>
+        </provider>
         <activity android:name="io.fixture.Reader" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>

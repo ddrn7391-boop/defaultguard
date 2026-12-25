@@ -9,3 +9,4 @@ android {
         create("second") { dimension = "handler"; applicationIdSuffix = ".second" }
     }
 }
+dependencies { implementation("androidx.core:core:1.15.0") }

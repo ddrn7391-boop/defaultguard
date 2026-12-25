@@ -17,5 +17,10 @@ public class Reader extends Activity {
             == PackageManager.PERMISSION_GRANTED;
         text.setText(getPackageName() + "\n" + intent.getType() + "\nread grant = " + grant);
         setContentView(text);
+        if (grant && "io.fixture.first.samples".equals(intent.getData().getAuthority())) {
+            try (java.io.InputStream in = getContentResolver().openInputStream(intent.getData())) {
+                if (in != null && in.read() == 68) android.util.Log.i("GuardFixture", getPackageName() + " received " + intent.getType());
+            } catch (Exception e) { throw new IllegalStateException(e); }
+        }
     }
 }
