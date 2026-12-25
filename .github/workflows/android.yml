@@ -1,5 +1,9 @@
 name: Android
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    paths-ignore: ['docs/**', 'README.md']
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -30,5 +34,4 @@ jobs:
           target: google_apis
           arch: x86_64
           script: |
-            bash scripts/device.sh
-            bash scripts/shell-probe.sh
+            bash scripts/emulator.sh

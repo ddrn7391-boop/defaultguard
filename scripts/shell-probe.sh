@@ -21,3 +21,10 @@ for mime in application/pdf video/mp4 video/x-matroska text/plain; do
     echo "CLEARED $mime $(resolve)"
   done
 done
+echo "ORIGINAL_BROWSER $(adb shell cmd role get-role-holders --user 0 android.app.role.BROWSER)"
+for phase in SET RESTORE; do
+  adb shell cmd role add-role-holder --user 0 android.app.role.BROWSER io.fixture.second
+  echo "BROWSER_BEFORE $(adb shell cmd role get-role-holders --user 0 android.app.role.BROWSER)"
+  adb shell "CLASSPATH=$cp_list" app_process /system/bin io.defaultguard.ShellProbe https io.fixture.first/io.fixture.Reader
+  echo "BROWSER_$phase $(adb shell cmd role get-role-holders --user 0 android.app.role.BROWSER)"
+done

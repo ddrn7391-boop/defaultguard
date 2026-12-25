@@ -15,7 +15,10 @@ else Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://io.defaultgu
 
 data class Snapshot(val candidates: List<ResolveInfo>, val current: ComponentName?)
 fun Context.inspect(i: Intent): Snapshot {
-    val all = packageManager.queryIntentActivities(i, PackageManager.MATCH_DEFAULT_ONLY)
+    // Web resolution may narrow results to the current browser. Only expand enumeration.
+    val flags = PackageManager.MATCH_DEFAULT_ONLY or
+        (if (i.scheme == "https") PackageManager.MATCH_ALL else 0)
+    val all = packageManager.queryIntentActivities(i, flags)
         .filter { it.activityInfo.exported && it.activityInfo.enabled }.distinctBy { it.id() }
     val resolved = packageManager.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY)?.id()
     return Snapshot(all, resolved?.takeIf { id -> all.any { it.id() == id } })
@@ -25,7 +28,7 @@ object Guard {
     private val busy = AtomicBoolean()
     fun schedule(c: Context) {
         val jobs = c.getSystemService(JobScheduler::class.java)
-        if (!Store(c).rules().any { it.enabled }) jobs.cancel(36)
+        if (!Store(c).rules().any { it.enabled }) { jobs.cancel(36); jobs.cancel(37) }
         else if (jobs.getPendingJob(36) == null) {
             check(jobs.schedule(JobInfo.Builder(36, ComponentName(c, CheckJob::class.java))
                 .setPeriodic(6 * 3600000L).setPersisted(true).build()) == JobScheduler.RESULT_SUCCESS)
@@ -56,7 +59,7 @@ object Guard {
                     rules.any { it.kind != k && it.kind.mime == k.mime && (!it.router || !r.router) } -> "同 MIME 冲突 · 请改分发"
                     !online -> "服务离线或权限已失效"
                     !granted -> "等待授权或非 Shell 模式"
-                    now == r.target || (k.browser && s.current?.packageName == ComponentName.unflattenFromString(r.target)?.packageName) -> {
+                    !k.browser && now == r.target -> {
                         db.retry(k, Retry())
                         "后台自动恢复 · 当前解析一致，等待真机验证"
                     }
@@ -78,16 +81,22 @@ object Guard {
                         val target = if (r.router) ComponentName(c, Router::class.java)
                             else ComponentName.unflattenFromString(r.target)!!
                         val set = s.candidates.map { it.id() }.toTypedArray()
-                        if (target !in set || s.current == target || set.none { it.flattenToString() == r.target }) continue
+                        if (target !in set || (!k.browser && s.current == target) || set.none { it.flattenToString() == r.target }) continue
                         if (r !in db.rules()) continue
                         val result = service.applyChoice(k.mime, target, set, s.candidates.maxOf { it.match },
                             android.os.Process.myUserHandle().hashCode())
                         val after = c.inspect(probe(k)).current
                         val ok = if (k.browser) after?.packageName == target.packageName else after == target
-                        val message = if (ok && result.isEmpty()) "后台恢复后探针一致 · 待真机验证"
-                            else "恢复失败 · ${result.ifEmpty { "回读不一致" }}"
-                        db.retry(k, if (ok && result.isEmpty()) Retry() else db.retry(k).failed(System.currentTimeMillis()))
-                        db.record(k, message, after?.flattenToString() ?: "无确定解析", true)
+                        val unchanged = result == "UNCHANGED"
+                        val message = when {
+                            unchanged && ok -> "浏览器角色与解析一致 · 待真机验证"
+                            unchanged -> "浏览器角色一致但网页解析不同 · 未重写"
+                            ok && result.isEmpty() -> "后台恢复后探针一致 · 待真机验证"
+                            else -> "恢复失败 · ${result.ifEmpty { "回读不一致" }}"
+                        }
+                        val success = unchanged || (ok && result.isEmpty())
+                        db.retry(k, if (success) Retry() else db.retry(k).failed(System.currentTimeMillis()))
+                        db.record(k, message, after?.flattenToString() ?: "无确定解析", !unchanged)
                         pending.remove(r)
                     }
                 }

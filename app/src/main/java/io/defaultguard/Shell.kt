@@ -39,18 +39,27 @@ object Access {
 // Runs only inside the Shizuku user service. No exported command endpoint.
 class Shell : IGuard.Stub() {
     override fun destroy() = kotlin.system.exitProcess(0)
+    private fun role(user: Int, set: String? = null): String {
+        val operation = if (set == null) "get-role-holders" else "add-role-holder"
+        val args = listOfNotNull("/system/bin/cmd", "role", operation, "--user",
+            user.toString(), "android.app.role.BROWSER", set)
+        val proc = ProcessBuilder(args).redirectErrorStream(true).start()
+        if (!proc.waitFor(10, TimeUnit.SECONDS)) {
+            proc.destroy()
+            error("角色命令超时")
+        }
+        val output = proc.inputStream.bufferedReader().use { it.readText().trim() }
+        check(proc.exitValue() == 0) { output.take(200) }
+        return output
+    }
+
     override fun applyChoice(mime: String, target: ComponentName, candidates: Array<ComponentName>,
                              match: Int, user: Int): String = runCatching {
         check(android.os.Process.myUid() == 2000 && user >= 0 && target in candidates)
         if (mime == "https") {
-            val p = ProcessBuilder("/system/bin/cmd", "role", "add-role-holder", "--user",
-                user.toString(), "android.app.role.BROWSER", target.packageName)
-                .redirectErrorStream(true).start()
-            if (!p.waitFor(10, TimeUnit.SECONDS)) {
-                p.destroy()
-                error("角色命令超时")
-            }
-            check(p.exitValue() == 0) { p.inputStream.bufferedReader().readText().take(200) }
+            if (role(user) == target.packageName) return@runCatching "UNCHANGED"
+            role(user, target.packageName)
+            check(role(user) == target.packageName) { "浏览器角色回读不一致" }
         } else {
             require(!mime.contains('*') && mime != Routing.generic)
             val filter = IntentFilter(Intent.ACTION_VIEW).apply {
