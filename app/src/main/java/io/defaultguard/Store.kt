@@ -1,0 +1,61 @@
+package io.defaultguard
+
+import android.content.*
+import org.json.*
+import java.text.DateFormat
+import java.util.Date
+
+class Store(context: Context) {
+    private val prefs = context.getSharedPreferences("guard", Context.MODE_PRIVATE)
+    fun export() = prefs.getString("rules", "[]")!!
+    fun rules() = decode(export())
+
+    fun decode(text: String): List<Rule> {
+        require(text.length <= 128000)
+        val data = JSONArray(text)
+        require(data.length() <= 150)
+        return List(data.length()) {
+            val o = data.getJSONObject(it)
+            val ext = o.getString("ext")
+            val k = Catalog.types.find { it.ext == ext } ?: Catalog.custom(ext, o.getString("mime"))
+            val target = o.getString("target")
+            val component = requireNotNull(ComponentName.unflattenFromString(target))
+            require(component.packageName != "io.defaultguard" && target.length <= 500)
+            Rule(k, component.flattenToString(), o.getBoolean("enabled"), o.getBoolean("router"))
+                .also { r -> require(!k.browser || !r.router) }
+        }.also { list -> require(list.distinctBy { it.kind.ext }.size == list.size) }
+    }
+
+    @Synchronized fun save(list: List<Rule>) {
+        val text = JSONArray(list.map { r -> JSONObject().put("ext", r.kind.ext)
+            .put("mime", r.kind.mime).put("target", r.target)
+            .put("enabled", r.enabled).put("router", r.router) }).toString()
+        decode(text)
+        val edit = prefs.edit()
+        val old = rules()
+        (list - old.toSet()).forEach { edit.remove("retry${it.kind.ext}").remove("status${it.kind.ext}") }
+        check(edit.putString("rules", text).commit())
+    }
+    fun retry(k: Kind): Retry {
+        val parts = prefs.getString("retry${k.ext}", "0,0")!!.split(',')
+        return Retry(parts.first().toInt(), parts.last().toLong())
+    }
+    fun retry(k: Kind, r: Retry) {
+        prefs.edit().putString("retry${k.ext}", "${r.failures},${r.after}").apply()
+    }
+    fun status(k: Kind) = prefs.getString("status${k.ext}", "等待真机验证")!!
+    fun logs() = prefs.getString("log", "")!!
+    fun last() = prefs.getString("last", "暂无恢复记录")!!
+    fun record(k: Kind, message: String, current: String? = null, attempted: Boolean = false) {
+        synchronized(Store::class.java) {
+            val old = prefs.getString("seen${k.ext}", "未知")
+            if (!attempted && old == current && status(k) == message) return
+            val time = DateFormat.getDateTimeInstance().format(Date())
+            val line = "$time · ${k.ext} · $old → ${current ?: "未知"} · 来源未知 · $message · Shell=${Access.granted()}"
+            val edit = prefs.edit().putString("log", ("$line\n" + logs()).take(16000))
+            if (current != null) edit.putString("seen${k.ext}", current).putString("status${k.ext}", message)
+            if (attempted) edit.putString("last", "$time ${k.ext} $message")
+            edit.apply()
+        }
+    }
+}
