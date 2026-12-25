@@ -1,0 +1,8 @@
+DefaultGuard
+Includes adapted permission checks and role command construction from
+tanvirr007/defaulty-app (5a09dce), app/defaulty/data/system/ShizukuManager.kt,
+and Gradle wrapper (distribution version changed). Apache License 2.0, see LICENSE.
+Gradle wrapper Copyright Gradle authors. See wrapper scripts for notices.
+AndroidX / Compose (Google), Shizuku API (RikkaApps), Kotlin (JetBrains):
+Apache License 2.0. https://github.com/RikkaApps/Shizuku-API
+No code or translations from LinkSheet or Fxxk-MiBrowser.
