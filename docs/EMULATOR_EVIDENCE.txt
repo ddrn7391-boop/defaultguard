@@ -1,0 +1,103 @@
+GitHub Actions 51756877677 / de0a951
+Selected result lines, timestamps removed. No APK or environment details.
+PlatformTest > storeRoundTripAndDisable PASSED
+PlatformTest > grantAndIsolation PASSED
+PlatformTest > frameworkMatch PASSED
+RulesTest > unlockAndReplace PASSED
+RulesTest > backoff PASSED
+RulesTest > mismatchUsesKnownExtension PASSED
+RulesTest > videoFallback PASSED
+RulesTest > invalidTypes PASSED
+RulesTest > catalog PASSED
+RulesTest > opaqueUriWithType PASSED
+RulesTest > ambiguous PASSED
+RulesTest > missingAndGeneric PASSED
+Finished 3 tests on emulator-5554 - 16
+BEFORE application/pdf android/com.android.internal.app.ResolverActivity
+SHELL_RESULT=request accepted
+SET application/pdf io.fixture.first/io.fixture.Reader
+CLEARED application/pdf android/com.android.internal.app.ResolverActivity
+SHELL_RESULT=request accepted
+RESTORE application/pdf io.fixture.first/io.fixture.Reader
+CLEARED application/pdf android/com.android.internal.app.ResolverActivity
+BEFORE video/mp4 android/com.android.internal.app.ResolverActivity
+SHELL_RESULT=request accepted
+SET video/mp4 io.fixture.first/io.fixture.Reader
+CLEARED video/mp4 android/com.android.internal.app.ResolverActivity
+SHELL_RESULT=request accepted
+RESTORE video/mp4 io.fixture.first/io.fixture.Reader
+CLEARED video/mp4 android/com.android.internal.app.ResolverActivity
+BEFORE video/x-matroska android/com.android.internal.app.ResolverActivity
+SHELL_RESULT=request accepted
+SET video/x-matroska io.fixture.first/io.fixture.Reader
+CLEARED video/x-matroska android/com.android.internal.app.ResolverActivity
+SHELL_RESULT=request accepted
+RESTORE video/x-matroska io.fixture.first/io.fixture.Reader
+CLEARED video/x-matroska android/com.android.internal.app.ResolverActivity
+BEFORE text/plain android/com.android.internal.app.ResolverActivity
+SHELL_RESULT=request accepted
+SET text/plain io.fixture.first/io.fixture.Reader
+CLEARED text/plain android/com.android.internal.app.ResolverActivity
+SHELL_RESULT=request accepted
+RESTORE text/plain io.fixture.first/io.fixture.Reader
+CLEARED text/plain android/com.android.internal.app.ResolverActivity
+ORIGINAL_BROWSER com.android.chrome
+BROWSER_BEFORE io.fixture.second
+SHELL_RESULT=request accepted
+BROWSER_SET io.fixture.first
+BROWSER_BEFORE io.fixture.second
+SHELL_RESULT=request accepted
+BROWSER_RESTORE io.fixture.first
+
+GitHub Actions 51757608043 / a65811a
+Selected result lines, timestamps removed.
+PlatformTest > storeRoundTripAndDisable PASSED
+PlatformTest > grantAndIsolation PASSED
+PlatformTest > frameworkMatch PASSED
+RulesTest > unlockAndReplace PASSED
+RulesTest > backoff PASSED
+RulesTest > mismatchUsesKnownExtension PASSED
+RulesTest > videoFallback PASSED
+RulesTest > invalidTypes PASSED
+RulesTest > catalog PASSED
+RulesTest > opaqueUriWithType PASSED
+RulesTest > ambiguous PASSED
+RulesTest > missingAndGeneric PASSED
+Starting 4 tests on emulator-5554 - 16
+emulator-5554 - 16 Tests 3/4 completed. (0 skipped) (0 failed)
+Finished 4 tests on emulator-5554 - 16
+BEFORE application/pdf android/com.android.internal.app.ResolverActivity
+SHELL_RESULT=request accepted
+SET application/pdf io.fixture.first/io.fixture.Reader
+CLEARED application/pdf android/com.android.internal.app.ResolverActivity
+SHELL_RESULT=request accepted
+RESTORE application/pdf io.fixture.first/io.fixture.Reader
+CLEARED application/pdf android/com.android.internal.app.ResolverActivity
+BEFORE video/mp4 android/com.android.internal.app.ResolverActivity
+SHELL_RESULT=request accepted
+SET video/mp4 io.fixture.first/io.fixture.Reader
+CLEARED video/mp4 android/com.android.internal.app.ResolverActivity
+SHELL_RESULT=request accepted
+RESTORE video/mp4 io.fixture.first/io.fixture.Reader
+CLEARED video/mp4 android/com.android.internal.app.ResolverActivity
+BEFORE video/x-matroska android/com.android.internal.app.ResolverActivity
+SHELL_RESULT=request accepted
+SET video/x-matroska io.fixture.first/io.fixture.Reader
+CLEARED video/x-matroska android/com.android.internal.app.ResolverActivity
+SHELL_RESULT=request accepted
+RESTORE video/x-matroska io.fixture.first/io.fixture.Reader
+CLEARED video/x-matroska android/com.android.internal.app.ResolverActivity
+BEFORE text/plain android/com.android.internal.app.ResolverActivity
+SHELL_RESULT=request accepted
+SET text/plain io.fixture.first/io.fixture.Reader
+CLEARED text/plain android/com.android.internal.app.ResolverActivity
+SHELL_RESULT=request accepted
+RESTORE text/plain io.fixture.first/io.fixture.Reader
+CLEARED text/plain android/com.android.internal.app.ResolverActivity
+ORIGINAL_BROWSER com.android.chrome
+BROWSER_BEFORE io.fixture.second
+SHELL_RESULT=request accepted
+BROWSER_SET io.fixture.first
+BROWSER_BEFORE io.fixture.second
+SHELL_RESULT=request accepted
+BROWSER_RESTORE io.fixture.first

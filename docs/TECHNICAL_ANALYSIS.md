@@ -29,3 +29,7 @@ A 记录同一探针变化并在授权后重写回读。B 显式包绕开解析�
 系统与第三方文件管理器、下载列表、下载管理器、微信、QQ、相册和外置盘逐一对照同一文件的系统解析和实际目标。SAF 的 OPEN_DOCUMENT/GET_CONTENT 是选择数据，只有后续 VIEW 属于本项目。file URI 受 FileUriExposedException 和存储隔离限制，不转发。缺失 MIME 或通用类型可能根本到不了本应用。仅查询 DISPLAY_NAME，不读取内容。包可见性及厂商解析器可能使探针结果与真实请求不同。没有可靠覆盖所有入口的公开变化回调，普通首选变化广播不等于可持续接收的角色、厂商私有关联事件。使用前台刷新、持久 JobScheduler 和重试上限。Doze、强停和厂商后台限制会推迟执行。
 
 参考 [RoleManager](https://developer.android.com/reference/android/app/role/RoleManager)、[DPM](https://developer.android.com/reference/android/app/admin/DevicePolicyManager)、[包可见性](https://developer.android.com/training/package-visibility)、[Shizuku](https://github.com/RikkaApps/Shizuku-API)。
+
+## 角色命令与候选查询
+
+[RoleShellCommand.java](https://android.googlesource.com/platform/packages/modules/Permission/+/android-16.0.0_r1/service/java/com/android/role/RoleShellCommand.java) 的 get-role-holders 调用 getRoleHoldersAsUser，add-role-holder 等待回调。角色一致而解析不同意味着继续写角色没有依据。Shell 仅在不一致时添加，然后分别检查角色和网页解析。未授权时界面展示解析。普通查询在 Android 16 模拟器上曾只得到 Chrome，故只在 HTTPS 候选枚举加 MATCH_ALL，保持默认探针不变。
