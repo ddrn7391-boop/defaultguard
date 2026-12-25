@@ -4,4 +4,8 @@ set -euo pipefail
 for flavor in first second; do
   adb install -r "fixture/build/outputs/apk/$flavor/debug/fixture-$flavor-debug.apk"
 done
-./gradlew :app:connectedDebugAndroidTest
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+  ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.disposable=true
+else
+  ./gradlew :app:connectedDebugAndroidTest
+fi

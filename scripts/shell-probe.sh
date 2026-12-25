@@ -16,9 +16,13 @@ for mime in application/pdf video/mp4 video/x-matroska text/plain; do
   echo "BEFORE $mime $(resolve)"
   for phase in SET RESTORE; do
     adb shell "CLASSPATH=$cp_list" app_process /system/bin io.defaultguard.ShellProbe "$mime" "${candidates[@]}"
-    echo "$phase $mime $(resolve)"
+    actual=$(resolve)
+    echo "$phase $mime $actual"
+    [[ "$actual" == "io.fixture.first/io.fixture.Reader" ]]
     adb shell cmd package clear-package-preferred-activities io.fixture.first
-    echo "CLEARED $mime $(resolve)"
+    actual=$(resolve)
+    echo "CLEARED $mime $actual"
+    [[ "$actual" != "io.fixture.first/io.fixture.Reader" ]]
   done
 done
 echo "ORIGINAL_BROWSER $(adb shell cmd role get-role-holders --user 0 android.app.role.BROWSER)"
@@ -27,4 +31,5 @@ for phase in SET RESTORE; do
   echo "BROWSER_BEFORE $(adb shell cmd role get-role-holders --user 0 android.app.role.BROWSER)"
   adb shell "CLASSPATH=$cp_list" app_process /system/bin io.defaultguard.ShellProbe https io.fixture.first/io.fixture.Reader
   echo "BROWSER_$phase $(adb shell cmd role get-role-holders --user 0 android.app.role.BROWSER)"
+  [[ "$(adb shell cmd role get-role-holders --user 0 android.app.role.BROWSER)" == "io.fixture.first" ]]
 done

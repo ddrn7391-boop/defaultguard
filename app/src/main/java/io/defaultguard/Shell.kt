@@ -8,13 +8,19 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 // Adapted from Defaulty ShizukuManager (Apache 2.0). No automatic prompts or user-0 fallback.
-object Access {
-    fun online() = runCatching { Shizuku.pingBinder() && !Shizuku.isPreV11() }.getOrDefault(false)
-    fun granted() = online() && runCatching {
+interface ShellConnection {
+    fun online(): Boolean
+    fun granted(): Boolean
+    fun connect(context: Context, block: (IGuard) -> Unit)
+}
+
+object Access : ShellConnection {
+    override fun online() = runCatching { Shizuku.pingBinder() && !Shizuku.isPreV11() }.getOrDefault(false)
+    override fun granted() = online() && runCatching {
         Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED && Shizuku.getUid() == 2000
     }.getOrDefault(false)
 
-    fun connect(context: Context, block: (IGuard) -> Unit) {
+    override fun connect(context: Context, block: (IGuard) -> Unit) {
         val ready = CountDownLatch(1)
         var service: IGuard? = null
         val connection = object : ServiceConnection {

@@ -34,13 +34,13 @@ object Guard {
                 .setPeriodic(6 * 3600000L).setPersisted(true).build()) == JobScheduler.RESULT_SUCCESS)
         }
     }
-    suspend fun checkAll(c: Context) {
+    suspend fun checkAll(c: Context, connection: ShellConnection = Access) {
         if (!busy.compareAndSet(false, true)) return
         val db = Store(c)
         try {
             val rules = db.rules().filter { it.enabled }
-            val online = Access.online()
-            val granted = Access.granted()
+            val online = connection.online()
+            val granted = connection.granted()
             val pending = mutableListOf<Rule>()
             for (r in rules) {
                 currentCoroutineContext().ensureActive()
@@ -72,10 +72,10 @@ object Guard {
             if (pending.isEmpty()) return
             val job = currentCoroutineContext()
             try {
-                Access.connect(c) { service ->
+                connection.connect(c) { service ->
                     for (r in pending.toList()) {
                         job.ensureActive()
-                        if (r !in db.rules() || !Access.granted()) continue
+                        if (r !in db.rules() || !connection.granted()) continue
                         val k = r.kind
                         val s = c.inspect(probe(k))
                         val target = if (r.router) ComponentName(c, Router::class.java)
