@@ -7,6 +7,17 @@ import java.util.Date
 
 class Store(private val context: Context) {
     private val prefs = context.getSharedPreferences("guard", Context.MODE_PRIVATE)
+    var paused: Boolean
+        get() = prefs.getBoolean("paused", false)
+        set(value) { prefs.edit().putBoolean("paused", value).apply() }
+    var offline: Boolean
+        get() = prefs.getBoolean("offline", false)
+        set(value) { prefs.edit().putBoolean("offline", value).apply() }
+    var cadence: Cadence
+        get() = Cadence.entries.find { it.name == prefs.getString("cadence", null) } ?: Cadence.SMART
+        set(value) { prefs.edit().putString("cadence", value.name).apply() }
+    fun period() = cadence.interval(System.currentTimeMillis(), prefs.getLong("repair", 0L))
+    fun repaired() = prefs.edit().putLong("repair", System.currentTimeMillis()).apply()
     fun export() = prefs.getString("rules", "[]")!!
     fun rules() = decode(export())
 
@@ -35,6 +46,7 @@ class Store(private val context: Context) {
         val edit = prefs.edit()
         val old = rules()
         (list - old.toSet()).forEach { edit.remove("retry${it.kind.ext}").remove("status${it.kind.ext}") }
+        if (list != old) edit.putString("previous", export())
         check(edit.putString("rules", text).commit())
         syncRouter(list)
     }
@@ -55,6 +67,7 @@ class Store(private val context: Context) {
     fun retry(k: Kind, r: Retry) {
         prefs.edit().putString("retry${k.ext}", "${r.failures},${r.after}").apply()
     }
+    fun previous() = prefs.getString("previous", null)?.let { decode(it) }
     fun status(k: Kind) = prefs.getString("status${k.ext}", "等待真机验证")!!
     fun logs() = prefs.getString("log", "")!!
     fun last() = prefs.getString("last", "暂无恢复记录")!!

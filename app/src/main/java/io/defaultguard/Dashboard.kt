@@ -23,6 +23,12 @@ class Dashboard(private val app: Application) : AndroidViewModel(app) {
     val db = Store(app)
     var rules by mutableStateOf(db.rules())
     var snapshots by mutableStateOf(emptyMap<Kind, Snapshot>())
+    var appNames by mutableStateOf(emptyMap<String, String>())
+        private set
+    var paused by mutableStateOf(db.paused)
+        private set
+    var cadence by mutableStateOf(db.cadence)
+        private set
     var auth by mutableStateOf("")
     var message by mutableStateOf("")
     var revision by mutableIntStateOf(0)
@@ -36,12 +42,21 @@ class Dashboard(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val kinds = (Catalog.types + rules.map { it.kind }).distinct()
-                snapshots = withContext(Dispatchers.IO) {
+                val (resolved, names) = withContext(Dispatchers.IO) {
                     db.syncRouter()
-                    Guard.schedule(app)
                     if (reconcile) Guard.checkAll(app)
-                    kinds.associateWith { app.inspect(probe(it)) }
+                    Schedule.sync(app)
+                    val result = kinds.associateWith { app.inspect(probe(it)) }
+                    val labels = result.values.flatMap { it.candidates }.distinctBy { it.id().packageName }
+                        .associate { candidate ->
+                            val info = candidate.activityInfo.applicationInfo
+                            info.packageName to runCatching { info.loadLabel(app.packageManager).toString() }
+                                .getOrDefault(info.packageName)
+                        }
+                    result to labels
                 }
+                snapshots = resolved
+                appNames = names
                 auth = when {
                     Access.granted() -> "Shizuku Shell 已授权"
                     !Access.online() -> "普通应用 · Shizuku 离线"
@@ -55,6 +70,20 @@ class Dashboard(private val app: Application) : AndroidViewModel(app) {
                 if (again) { again = false; val check = needsCheck; needsCheck = false; refresh(check) }
             }
         }
+    }
+
+    fun pause(value: Boolean) {
+        db.paused = value
+        paused = value
+        Schedule.sync(app)
+        message = if (value) "自动写入已暂停，手动分发仍可用" else "已恢复检查"
+        refresh(!value)
+    }
+
+    fun setMode(value: Cadence) {
+        db.cadence = value
+        cadence = value
+        refresh(false)
     }
 
     fun save(changes: List<Rule>, replace: Boolean = false) {

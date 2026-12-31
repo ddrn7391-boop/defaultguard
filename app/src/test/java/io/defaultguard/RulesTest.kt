@@ -41,7 +41,7 @@ class RulesTest {
         assertEquals("log", Routing.choose(list, "x.log", "text/plain")?.first?.target)
     }
     @Test fun invalidTypes() {
-        for (ext in listOf("PDF","*","a.b","")) assertThrows(IllegalArgumentException::class.java) {
+        for (ext in listOf("PDF","*","a/b","")) assertThrows(IllegalArgumentException::class.java) {
             Catalog.custom(ext, "video/mp4")
         }
         assertThrows(IllegalArgumentException::class.java) { Catalog.custom("abc", "video/*") }
@@ -55,5 +55,35 @@ class RulesTest {
             assertFalse(retry.allowed(retry.after - 1))
         }
         assertFalse(retry.allowed(Long.MAX_VALUE))
+    }
+    @Test fun aliasesForOpaqueUris() {
+        for ((alias, ext) in mapOf("VIDEO/MKV; version=1" to "mkv", "video/avi" to "avi",
+            "application/x-zip-compressed" to "zip", "text/xml" to "xml")) {
+            assertEquals(rule(ext), Routing.choose(rules, "42", alias)?.first)
+        }
+        assertTrue("video/matroska" in Routing.alternatives("video/x-matroska"))
+        assertNull(Routing.choose(rules + rule("*") +
+            Rule(Catalog.custom("xyz", "video/mkv"), "x", router = true), null, "video/mkv"))
+    }
+
+    @Test fun mostSpecificExtensionWins() {
+        val compound = Rule(Catalog.custom(".TAR.GZ", "application/gzip"), "archive", router = true)
+        assertEquals(compound, Routing.choose(rules + compound, "a.TAR.Gz", Routing.generic)?.first)
+        assertEquals(rule("gz"), Routing.choose(rules, "a.tar.gz", null)?.first)
+        assertThrows(IllegalArgumentException::class.java) { Catalog.custom("a..b", "text/plain") }
+    }
+
+    @Test fun disabledFormatExcludesWildcard() {
+        val all = listOf(rule("*"), rule("mp4").copy(enabled = false))
+        assertNull(Routing.choose(all, "movie.mp4", "video/*"))
+        assertNull(Routing.choose(all, null, "video/mp4"))
+        assertEquals(rule("*"), Routing.choose(all, "movie.mkv", Routing.generic)?.first)
+    }
+    @Test fun smartScheduleExpires() {
+        assertEquals(3600000L, Cadence.SMART.interval(1, 0))
+        assertEquals(900000L, Cadence.SMART.interval(1234, 1000))
+        assertEquals(3600000L, Cadence.SMART.interval(7201000, 1000))
+        assertEquals(3600000L, Cadence.SMART.interval(1, 1000))
+        assertEquals(21600000L, Cadence.ECO.interval(1234, 1000))
     }
 }

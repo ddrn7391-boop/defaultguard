@@ -31,7 +31,7 @@ object Catalog {
     }
     fun custom(ext: String, mime: String): Kind {
         val k = Kind(ext.trim().removePrefix(".").lowercase(), mime.trim().lowercase())
-        require(k.ext.matches(Regex("[a-z0-9_-]{1,24}")) && types.none { it.ext == k.ext })
+        require(k.ext.matches(Regex("[a-z0-9_-]{1,24}([.][a-z0-9_-]{1,24}){0,2}")) && types.none { it.ext == k.ext })
         require(k.mime.matches(Regex("[a-z0-9.+_-]{1,60}/[a-z0-9.+_-]{1,100}")))
         return k
     }
@@ -41,18 +41,45 @@ data class Rule(val kind: Kind, val target: String, val enabled: Boolean = true,
 
 object Routing {
     const val generic = "application/octet-stream"
+    // These equivalences apply only after the router receives a URI. Never widen system writes.
+    private val aliases = mapOf(
+        "video/mkv" to "video/x-matroska", "video/matroska" to "video/x-matroska",
+        "video/avi" to "video/x-msvideo", "video/msvideo" to "video/x-msvideo",
+        "video/x-mp4" to "video/mp4", "video/mov" to "video/quicktime",
+        "video/3gp" to "video/3gpp", "video/flv" to "video/x-flv",
+        "application/x-zip-compressed" to "application/zip",
+        "application/x-rar-compressed" to "application/vnd.rar",
+        "application/x-gzip" to "application/gzip", "application/x-pdf" to "application/pdf",
+        "text/x-markdown" to "text/markdown", "text/xml" to "application/xml"
+    )
+    private fun canonical(type: String) = aliases[type] ?: type
+    fun alternatives(type: String) = listOf(type, canonical(type)).plus(
+        aliases.filterValues { it == canonical(type) }.keys
+    ).distinct()
+
     fun choose(rules: List<Rule>, filename: String?, raw: String?): Pair<Rule, String>? {
-        val ext = filename?.substringAfterLast('.', "")?.lowercase()
-        val mime = raw?.substringBefore(';')?.trim()?.lowercase()
+        val name = filename?.lowercase().orEmpty()
         val active = rules.filter { it.enabled && it.router && !it.kind.browser }
-        val known = (Catalog.types + rules.map { it.kind }).find { it.ext == ext }
-        // Never hand a known, unlocked format to another extension sharing its type.
-        val exact = if (known != null) active.find { it.kind == known }
-            else active.singleOrNull { it.kind.mime == mime && mime != generic && !it.kind.wildcard }
-        if (exact != null) return exact to exact.kind.mime
-        val type = known?.mime ?: mime ?: return null
-        if (known?.group != "视频" && !type.startsWith("video/")) return null
-        return (active.find { it.kind == Catalog.video } ?: return null) to type
+        val known = (Catalog.types + rules.map { it.kind })
+            .filterNot { it.browser || it.wildcard }
+            .filter { name.endsWith(".${it.ext}") }.maxByOrNull { it.ext.length }
+        if (known != null) {
+            val explicit = rules.firstOrNull { it.kind == known }
+            // A disabled format or a direct system rule excludes that format from wildcard routing.
+            if (explicit != null) return if (explicit in active) explicit to known.mime else null
+        }
+        val type = known?.mime ?: raw?.substringBefore(';')?.trim()?.lowercase() ?: return null
+        if (known == null) {
+            if (type == generic || type == "*/*") return null
+            val matches = rules.filter { !it.kind.browser && !it.kind.wildcard &&
+                canonical(it.kind.mime) == canonical(type) }
+            if (matches.isNotEmpty()) {
+                val only = matches.singleOrNull()?.takeIf { it in active } ?: return null
+                return only to only.kind.mime
+            }
+        }
+        if (!type.startsWith("video/") && known?.group != "视频") return null
+        return (active.find { it.kind == Catalog.video } ?: return null) to canonical(type)
     }
 }
 

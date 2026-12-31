@@ -74,4 +74,51 @@ class RecoveryTest {
             db.save(old)
         }
     }
+
+    @Test fun realShizuku() = runBlocking {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("shizuku") == "true")
+        check(shell("getprop ro.kernel.qemu") == "1")
+        val db = Store(c)
+        val old = db.rules()
+        val first = ComponentName("io.fixture.first", "io.fixture.Reader")
+        val rules = Catalog.types.filter { it.ext in setOf("pdf", "mp4", "mkv", "zip", "txt", "avi", "docx") }
+            .map { Rule(it, first.flattenToString()) }
+        try {
+            for (attempt in 1..50) {
+                if (Access.granted()) break
+                Thread.sleep(200)
+            }
+            assertTrue("Shizuku online=${Access.online()}", Access.granted())
+            db.save(rules)
+            repeat(2) {
+                shell("cmd package clear-package-preferred-activities io.fixture.first")
+                assertTrue(rules.none { c.inspect(probe(it.kind)).current == first })
+                Guard.checkAll(c)
+                rules.forEach { r ->
+                    assertEquals(db.logs().take(1800), first, c.inspect(probe(r.kind)).current)
+                }
+                Thread.sleep(1000)
+            }
+            // Exercise the real JobService without waiting for an entire periodic window.
+            Schedule.sync(c)
+            shell("cmd package clear-package-preferred-activities io.fixture.first")
+            assertTrue(rules.none { c.inspect(probe(it.kind)).current == first })
+            val response = shell("cmd jobscheduler run -f io.defaultguard 36")
+            for (attempt in 1..60) {
+                if (rules.all { c.inspect(probe(it.kind)).current == first }) break
+                Thread.sleep(500)
+            }
+            for (r in rules) assertEquals("$response ${db.logs().take(1000)}", first, c.inspect(probe(r.kind)).current)
+            db.paused = true
+            Schedule.sync(c)
+            shell("cmd package clear-package-preferred-activities io.fixture.first")
+            Guard.checkAll(c)
+            assertTrue(rules.none { c.inspect(probe(it.kind)).current == first })
+        } finally {
+            db.paused = false
+            db.save(old)
+            Schedule.sync(c)
+            shell("cmd package clear-package-preferred-activities io.fixture.first")
+        }
+    }
 }

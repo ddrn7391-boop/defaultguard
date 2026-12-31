@@ -39,4 +39,32 @@ class PlatformTest {
         assertTrue(f.matchData("application/octet-stream","content",null) < 0)
         assertTrue(f.matchData(null,"content",null) < 0)
     }
+
+    @Test fun schedulePauseResumeAndRollback() {
+        val c = RuntimeEnvironment.getApplication()
+        val db = Store(c)
+        val initial = listOf(Rule(Catalog.types.first(), "reader/reader.View"))
+        db.save(initial)
+        db.save(listOf(initial.single().copy(target = "other/other.View")))
+        assertEquals(initial, Store(c).previous())
+        db.save(db.previous()!!)
+        assertEquals(initial, db.rules())
+        val jobs = c.getSystemService(android.app.job.JobScheduler::class.java)
+        db.cadence = Cadence.FAST
+        Schedule.sync(c)
+        assertEquals(900000L, jobs.getPendingJob(Schedule.PERIODIC)!!.intervalMillis)
+        Schedule.event(c)
+        Schedule.event(c)
+        assertNotNull(jobs.getPendingJob(Schedule.EVENT))
+        db.paused = true
+        Schedule.sync(c)
+        Schedule.event(c)
+        assertNull(jobs.getPendingJob(Schedule.EVENT))
+        assertNull(jobs.getPendingJob(Schedule.PERIODIC))
+        assertTrue(Store(c).paused)
+        db.paused = false
+        db.cadence = Cadence.ECO
+        Schedule.sync(c)
+        assertEquals(21600000L, jobs.getPendingJob(Schedule.PERIODIC)!!.intervalMillis)
+    }
 }
