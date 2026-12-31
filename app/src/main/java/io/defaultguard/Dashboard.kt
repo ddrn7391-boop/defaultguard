@@ -23,6 +23,10 @@ class Dashboard(private val app: Application) : AndroidViewModel(app) {
     val db = Store(app)
     var rules by mutableStateOf(db.rules())
     var snapshots by mutableStateOf(emptyMap<Kind, Snapshot>())
+    var paused by mutableStateOf(db.paused)
+        private set
+    var cadence by mutableStateOf(db.cadence)
+        private set
     var auth by mutableStateOf("")
     var message by mutableStateOf("")
     var revision by mutableIntStateOf(0)
@@ -38,8 +42,8 @@ class Dashboard(private val app: Application) : AndroidViewModel(app) {
                 val kinds = (Catalog.types + rules.map { it.kind }).distinct()
                 snapshots = withContext(Dispatchers.IO) {
                     db.syncRouter()
-                    Guard.schedule(app)
                     if (reconcile) Guard.checkAll(app)
+                    Schedule.sync(app)
                     kinds.associateWith { app.inspect(probe(it)) }
                 }
                 auth = when {
@@ -55,6 +59,20 @@ class Dashboard(private val app: Application) : AndroidViewModel(app) {
                 if (again) { again = false; val check = needsCheck; needsCheck = false; refresh(check) }
             }
         }
+    }
+
+    fun pause(value: Boolean) {
+        db.paused = value
+        paused = value
+        Schedule.sync(app)
+        message = if (value) "自动写入已暂停，手动分发仍可用" else "已恢复检查"
+        refresh(!value)
+    }
+
+    fun setMode(value: Cadence) {
+        db.cadence = value
+        cadence = value
+        refresh(false)
     }
 
     fun save(changes: List<Rule>, replace: Boolean = false) {

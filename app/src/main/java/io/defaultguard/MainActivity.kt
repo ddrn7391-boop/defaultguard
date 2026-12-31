@@ -18,7 +18,7 @@ import rikka.shizuku.Shizuku
 
 class MainActivity : ComponentActivity() {
     private val vm by viewModels<Dashboard>()
-    private val permission = Shizuku.OnRequestPermissionResultListener { _, _ -> vm.refresh(false) }
+    private val permission = Shizuku.OnRequestPermissionResultListener { _, result -> vm.refresh(result == android.content.pm.PackageManager.PERMISSION_GRANTED) }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -97,15 +97,24 @@ class MainActivity : ComponentActivity() {
                             ElevatedCard(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text("$enabled 条已启用", style = MaterialTheme.typography.headlineMedium)
-                                    Text(if (enabled == 0) "已解除锁定" else "已请求定期检查 · 未验证持续保护")
+                                    Text(when {
+                                        enabled == 0 -> "已解除锁定"
+                                        v.paused -> "自动写入已暂停 · 手动分发仍可用"
+                                        else -> "${v.cadence.label} · 计划每 ${v.db.period() / 60000} 分钟检查"
+                                    })
                                     Text(v.auth)
                                     Text("最近恢复  ${v.db.last()}")
                                 }
                             }
                             Text("${Build.BRAND} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n${device().version()}",
                                 Modifier.padding(vertical = 14.dp))
-                            Text("系统写入为实验功能。先解除旧规则，再去系统修改，返回后保存。分发器只接管交给它的请求。")
-                            Button({ v.refresh() }) { Text("立即检查并尝试恢复") }
+                            Text("系统写入为实验功能。先暂停，再去系统修改，返回后保存新目标再继续。分发器只接管交给它的请求。")
+                            if (enabled > 0 || v.paused) {
+                                OutlinedButton({ v.pause(!v.paused) }) {
+                                    Text(if (v.paused) "继续守护并按当前规则检查" else "暂停自动写入")
+                                }
+                            }
+                            Button({ v.refresh() }, enabled = !v.paused && !v.running) { Text("立即检查并尝试恢复") }
                             OutlinedButton({
                                 runCatching { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
                                     .onFailure { v.message = "请手动打开系统默认应用设置" }
@@ -130,12 +139,25 @@ class MainActivity : ComponentActivity() {
                         }
                         "日志" -> item { Text(v.db.logs().ifEmpty { "暂无记录" }) }
                         "设置" -> item {
+                            Text("后台检查频率", style = MaterialTheme.typography.titleLarge)
+                            Cadence.entries.forEach { mode ->
+                                Row(Modifier.fillMaxWidth().clickable { v.setMode(mode) }.padding(vertical = 6.dp)) {
+                                    RadioButton(selected = v.cadence == mode, onClick = null)
+                                    Text("  ${mode.label} · ${mode.minutes} 分钟")
+                                }
+                            }
+                            Text("智能模式在成功恢复后两小时内缩短至 15 分钟。系统可能因待机或省电延后执行。")
+                            HorizontalDivider(Modifier.padding(vertical = 16.dp))
+                            Text("规则备份", style = MaterialTheme.typography.titleLarge)
                             Text("规则仅保存在本机。导出文件包含应用组件名，请选择安全的本地位置。")
+                            v.db.previous()?.let { previous ->
+                                OutlinedButton({ importing = true; confirm = previous }) { Text("预览上一次配置并还原") }
+                            }
                             Button({ export.launch("guard.json") }) { Text("导出规则") }
                             OutlinedButton({ load.launch(arrayOf("application/json","text/*")) }) { Text("导入并预览") }
                         }
                         "关于" -> item {
-                            Text("DefaultGuard 0.1 · Apache 2.0\n适配自 Defaulty 的权限检查和角色命令。使用 AndroidX、Kotlin、Shizuku API。")
+                            Text("DefaultGuard 0.2 · Apache 2.0\n适配自 Defaulty 的权限检查和角色命令。使用 AndroidX、Kotlin、Shizuku API。")
                             Text(remember { assets.open("NOTICE").bufferedReader().use { it.readText() } })
                             Text(remember { assets.open("LICENSE").bufferedReader().use { it.readText() } })
                         }
@@ -171,7 +193,9 @@ class MainActivity : ComponentActivity() {
                                             })
                                         }
                                         Text("当前探针  ${current?.packageName ?: "未确定"}\n目标  ${r?.target?.substringBefore('/') ?: "未指定"}")
-                                        Text(if (r?.enabled != true) "已解除锁定" else v.db.status(k),
+                                        Text(if (r?.enabled != true) "已解除锁定" else if (v.paused && !r.router) "自动写入已暂停"
+                                            else if (r.router && !r.repairRouter) v.db.status(k)
+                                            else if (!Access.granted()) v.auth else v.db.status(k),
                                             color = MaterialTheme.colorScheme.primary)
                                         Row(Modifier.horizontalScroll(rememberScrollState())) {
                                             TextButton({ picker = listOf(k) }) { Text("指定应用") }

@@ -79,4 +79,11 @@ class RulesTest {
         assertNull(Routing.choose(all, null, "video/mp4"))
         assertEquals(rule("*"), Routing.choose(all, "movie.mkv", Routing.generic)?.first)
     }
+    @Test fun smartScheduleExpires() {
+        assertEquals(3600000L, Cadence.SMART.interval(1, 0))
+        assertEquals(900000L, Cadence.SMART.interval(1234, 1000))
+        assertEquals(3600000L, Cadence.SMART.interval(7201000, 1000))
+        assertEquals(3600000L, Cadence.SMART.interval(1, 1000))
+        assertEquals(21600000L, Cadence.ECO.interval(1234, 1000))
+    }
 }

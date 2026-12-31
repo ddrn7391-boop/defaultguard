@@ -6,7 +6,8 @@ import android.content.pm.*
 import android.net.Uri
 import android.os.*
 import kotlinx.coroutines.*
-import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 fun ResolveInfo.id() = ComponentName(activityInfo.packageName, activityInfo.name)
 fun probe(k: Kind) = if (k.browser)
@@ -25,22 +26,15 @@ fun Context.inspect(i: Intent): Snapshot {
 }
 
 object Guard {
-    private val busy = AtomicBoolean()
-    fun schedule(c: Context) {
-        val jobs = c.getSystemService(JobScheduler::class.java)
-        if (!Store(c).rules().any { it.enabled }) { jobs.cancel(36); jobs.cancel(37) }
-        else if (jobs.getPendingJob(36) == null) {
-            check(jobs.schedule(JobInfo.Builder(36, ComponentName(c, CheckJob::class.java))
-                .setPeriodic(6 * 3600000L).setPersisted(true).build()) == JobScheduler.RESULT_SUCCESS)
-        }
-    }
-    suspend fun checkAll(c: Context, connection: ShellConnection = Access) {
-        if (!busy.compareAndSet(false, true)) return
+    private val mutex = Mutex()
+    suspend fun checkAll(c: Context, connection: ShellConnection = Access) = mutex.withLock {
         val db = Store(c)
-        try {
+        if (db.paused) return@withLock
+        run {
             val rules = db.rules().filter { it.enabled }
             val online = connection.online()
             val granted = connection.granted()
+            db.offline = !granted
             val pending = mutableListOf<Rule>()
             for (r in rules) {
                 currentCoroutineContext().ensureActive()
@@ -65,24 +59,24 @@ object Guard {
                     }
                     !retry.allowed(System.currentTimeMillis()) -> if (retry.failures >= 4)
                         "失败四次已暂停 · 重新开启可重试" else "失败退避中"
-                    else -> { pending.add(r); "后台自动恢复 · 检测到偏差" }
+                    else -> { pending.add(r); if (k.browser) "核对浏览器角色" else "后台自动恢复 · 检测到偏差" }
                 }
                 db.record(k, state, now)
             }
-            if (pending.isEmpty()) return
+            if (pending.isEmpty()) return@withLock
             val job = currentCoroutineContext()
             try {
                 connection.connect(c) { service ->
                     for (r in pending.toList()) {
                         job.ensureActive()
-                        if (r !in db.rules() || !connection.granted()) continue
+                        if (db.paused || r !in db.rules() || !connection.granted()) continue
                         val k = r.kind
                         val s = c.inspect(probe(k))
                         val target = if (r.router) ComponentName(c, Router::class.java)
                             else ComponentName.unflattenFromString(r.target)!!
                         val set = s.candidates.map { it.id() }.toTypedArray()
                         if (target !in set || (!k.browser && s.current == target) || set.none { it.flattenToString() == r.target }) continue
-                        if (r !in db.rules()) continue
+                        if (db.paused || r !in db.rules()) continue
                         val result = service.applyChoice(k.mime, target, set, s.candidates.maxOf { it.match },
                             android.os.Process.myUserHandle().hashCode())
                         val after = c.inspect(probe(k)).current
@@ -95,6 +89,7 @@ object Guard {
                             else -> "恢复失败 · ${result.ifEmpty { "回读不一致" }}"
                         }
                         val success = unchanged || (ok && result.isEmpty())
+                        if (success && !unchanged) db.repaired()
                         db.retry(k, if (success) Retry() else db.retry(k).failed(System.currentTimeMillis()))
                         db.record(k, message, after?.flattenToString() ?: "无确定解析", !unchanged)
                         pending.remove(r)
@@ -107,21 +102,34 @@ object Guard {
                     db.record(it.kind, "Shell 失败 · $e", "未知", true)
                 }
             }
-        } finally { busy.set(false) }
+        }
     }
 }
 
 class CheckJob : JobService() {
-    private var work: Job? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val work = mutableMapOf<Int, Job>()
     override fun onStartJob(params: JobParameters): Boolean {
-        work = CoroutineScope(Dispatchers.IO).launch {
-            try { Guard.checkAll(applicationContext) }
-            finally { if (isActive) jobFinished(params, false) }
+        work[params.jobId] = scope.launch {
+            try {
+                withContext(Dispatchers.IO) { Guard.checkAll(applicationContext) }
+            } finally {
+                if (isActive) {
+                    work.remove(params.jobId)
+                    jobFinished(params, false)
+                    // Reconfigure after the running job finishes, never cancel an in-flight periodic job.
+                    Schedule.sync(applicationContext)
+                }
+            }
         }
         return true
     }
     override fun onStopJob(params: JobParameters): Boolean {
-        work?.cancel()
+        work.remove(params.jobId)?.cancel()
         return false
+    }
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 }
