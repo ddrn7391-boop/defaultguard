@@ -4,7 +4,7 @@
 2. 在 PowerShell 中执行
 
 ```powershell
-git clone --branch dev/android16 https://github.com/ddrn7391-boop/defaultguard.git
+git clone --branch feature/v0.2-recovery https://github.com/ddrn7391-boop/defaultguard.git
 Set-Location defaultguard
 ```
 

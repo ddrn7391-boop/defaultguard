@@ -1,6 +1,12 @@
 # 云端测试报告
 
-## 最终代码验证 a65811a
+## 0.2 真实 Shizuku 测试
+
+[运行 52951485550](https://github.com/ddrn7391-boop/defaultguard/actions/runs/52951485550) 在独立 Android 16 Google APIs x86_64 模拟器上校验官方 Shizuku 13.6.0 APK 的 SHA-256，仅对测试环境安装并授予 API_V23 权限，以 ADB Shell 启动服务。未向仓库提交 APK。普通设备测试阶段跳过专用 realShizuku 用例，随后脚本独立运行该用例，日志显示 OK (1 test)。
+
+真实连接测试使用生产 Access.connect、Shizuku UserService、系统 PackageManager 和应用侧回读。连续两轮清除测试包首选，PDF、MP4、MKV、ZIP、TXT、AVI、DOCX 均重新解析到指定组件。测试直接调用检查，不涉及真实用户授权弹窗、待机、开机和两品牌真机。CI 专用脚本不得直接用于日常手机。
+
+## 0.1 历史验证 a65811a
 
 [GitHub Actions 第 8 次运行](https://github.com/ddrn7391-boop/defaultguard/actions/runs/51757608043) 成功。编译、Lint、9 项 JUnit、3 项 Robolectric、4 项 Android 16 设备测试及独立 Shell 断言均通过。后续仅补文档和证据。
 
