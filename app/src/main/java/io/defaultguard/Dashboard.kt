@@ -23,6 +23,8 @@ class Dashboard(private val app: Application) : AndroidViewModel(app) {
     val db = Store(app)
     var rules by mutableStateOf(db.rules())
     var snapshots by mutableStateOf(emptyMap<Kind, Snapshot>())
+    var appNames by mutableStateOf(emptyMap<String, String>())
+        private set
     var paused by mutableStateOf(db.paused)
         private set
     var cadence by mutableStateOf(db.cadence)
@@ -40,12 +42,21 @@ class Dashboard(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val kinds = (Catalog.types + rules.map { it.kind }).distinct()
-                snapshots = withContext(Dispatchers.IO) {
+                val (resolved, names) = withContext(Dispatchers.IO) {
                     db.syncRouter()
                     if (reconcile) Guard.checkAll(app)
                     Schedule.sync(app)
-                    kinds.associateWith { app.inspect(probe(it)) }
+                    val result = kinds.associateWith { app.inspect(probe(it)) }
+                    val labels = result.values.flatMap { it.candidates }.distinctBy { it.id().packageName }
+                        .associate { candidate ->
+                            val info = candidate.activityInfo.applicationInfo
+                            info.packageName to runCatching { info.loadLabel(app.packageManager).toString() }
+                                .getOrDefault(info.packageName)
+                        }
+                    result to labels
                 }
+                snapshots = resolved
+                appNames = names
                 auth = when {
                     Access.granted() -> "Shizuku Shell 已授权"
                     !Access.online() -> "普通应用 · Shizuku 离线"

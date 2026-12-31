@@ -83,7 +83,7 @@ class MainActivity : ComponentActivity() {
         Column(Modifier.safeDrawingPadding().padding(horizontal = 16.dp)) {
             Text("默认应用守护", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 12.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("首页","文件","视频","浏览器","权限","日志","设置","关于").forEach {
+                listOf("首页","文件","视频","浏览器","权限","诊断","日志","设置","关于").forEach {
                     FilterChip(page == it, { page = it; search = ""; group = "全部" }, { Text(it) })
                 }
             }
@@ -136,6 +136,38 @@ class MainActivity : ComponentActivity() {
                                     .onFailure { v.message = "请先启动 Shizuku" }
                             }, enabled = !Access.granted()) { Text("请求 Shizuku 授权") }
                             OutlinedButton({ v.refresh(false) }) { Text("刷新权限") }
+                        }
+                        "诊断" -> {
+                            item {
+                                Text("检查当前系统解析", style = MaterialTheme.typography.titleLarge)
+                                Text("只检查模拟请求。实际打开不同，可能是来源指定了其他应用、使用不同 MIME 或内置播放。")
+                                OutlinedButton({ v.refresh(false) }) { Text("重新读取，不写入") }
+                                if (enabled == 0) Text("还没有启用的规则")
+                            }
+                            items(v.rules.filter { it.enabled }, key = { it.kind.ext }) { rule ->
+                                val snap = v.snapshots[rule.kind]
+                                val desired = if (rule.router) ComponentName(this@MainActivity, Router::class.java)
+                                    else ComponentName.unflattenFromString(rule.target)
+                                val observed = snap?.current
+                                val summary = when {
+                                    snap == null -> "等待读取"
+                                    snap.candidates.none { it.id().flattenToString() == rule.target } -> "目标不可见或不支持，请检查安装和启用状态"
+                                    observed == null -> "无确定处理器，请检查系统选择器"
+                                    observed == desired || rule.kind.browser && observed.packageName == desired?.packageName ->
+                                        "模拟解析与目标一致"
+                                    rule.router -> "请求没有交给守护分发器"
+                                    else -> "当前解析与锁定目标不同"
+                                }
+                                Card(Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(14.dp)) {
+                                        Text("${rule.kind.ext} · $summary", style = MaterialTheme.typography.titleMedium)
+                                        Text("${rule.kind.mime} · ${snap?.candidates?.size ?: 0} 个候选")
+                                        Text("当前  ${observed?.flattenToShortString() ?: "未确定"}")
+                                        Text("目标  ${rule.target}")
+                                        if (rule.router) Text("经守护分发器转交")
+                                    }
+                                }
+                            }
                         }
                         "日志" -> item { Text(v.db.logs().ifEmpty { "暂无记录" }) }
                         "设置" -> item {
@@ -192,7 +224,9 @@ class MainActivity : ComponentActivity() {
                                                 if (r == null) picker = listOf(k) else v.save(listOf(r.copy(enabled = on)))
                                             })
                                         }
-                                        Text("当前探针  ${current?.packageName ?: "未确定"}\n目标  ${r?.target?.substringBefore('/') ?: "未指定"}")
+                                        val pkg = r?.target?.substringBefore('/')
+                                        Text("当前探针  ${current?.packageName?.let { v.appNames[it] ?: it } ?: "未确定"}")
+                                        Text("目标  ${pkg?.let { v.appNames[it] ?: it } ?: "未指定"}")
                                         Text(if (r?.enabled != true) "已解除锁定" else if (v.paused && !r.router) "自动写入已暂停"
                                             else if (r.router && !r.repairRouter) v.db.status(k)
                                             else if (!Access.granted()) v.auth else v.db.status(k),
@@ -246,7 +280,7 @@ class MainActivity : ComponentActivity() {
                             TextButton({
                                 confirm = picker.map { Rule(it, id.flattenToString(), router = route, repairRouter = route && repair) }
                                 picker = emptyList()
-                            }) { Text(id.flattenToShortString()) }
+                            }) { Text("${v.appNames[id.packageName] ?: id.packageName}\n${id.flattenToShortString()}") }
                         } }
                     }
                 }, confirmButton = { TextButton({ picker = emptyList() }) { Text("取消") } })
