@@ -99,8 +99,25 @@ class RecoveryTest {
                 }
                 Thread.sleep(1000)
             }
+            // Exercise the real JobService without waiting for an entire periodic window.
+            Schedule.sync(c)
+            shell("cmd package clear-package-preferred-activities io.fixture.first")
+            assertTrue(rules.none { c.inspect(probe(it.kind)).current == first })
+            val response = shell("cmd jobscheduler run -f io.defaultguard 36")
+            for (attempt in 1..60) {
+                if (rules.all { c.inspect(probe(it.kind)).current == first }) break
+                Thread.sleep(500)
+            }
+            for (r in rules) assertEquals("$response ${db.logs().take(1000)}", first, c.inspect(probe(r.kind)).current)
+            db.paused = true
+            Schedule.sync(c)
+            shell("cmd package clear-package-preferred-activities io.fixture.first")
+            Guard.checkAll(c)
+            assertTrue(rules.none { c.inspect(probe(it.kind)).current == first })
         } finally {
+            db.paused = false
             db.save(old)
+            Schedule.sync(c)
             shell("cmd package clear-package-preferred-activities io.fixture.first")
         }
     }

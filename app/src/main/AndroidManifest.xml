@@ -12,7 +12,7 @@
             <data android:scheme="https"/>
         </intent>
     </queries>
-    <application android:name=".GuardApp" android:label="默认应用守护" android:allowBackup="false"
+    <application android:name=".GuardApp" android:icon="@drawable/ic_guard" android:label="默认应用守护" android:allowBackup="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <provider android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku" android:exported="true"

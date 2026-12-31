@@ -33,7 +33,8 @@ object Schedule {
         if (jobs.getPendingJob(PERIODIC)?.intervalMillis == period) return
         val task = JobInfo.Builder(PERIODIC, ComponentName(c, CheckJob::class.java))
             .setPeriodic(period).setPersisted(true).build()
-        check(jobs.schedule(task) == JobScheduler.RESULT_SUCCESS) { "系统未接受周期任务" }
+        if (jobs.schedule(task) != JobScheduler.RESULT_SUCCESS)
+            db.record(Kind("后台", ""), "系统未接受周期任务，请检查后台限制")
     }
 
     @Synchronized fun event(c: Context) {

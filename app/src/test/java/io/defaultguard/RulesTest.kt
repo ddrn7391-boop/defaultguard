@@ -41,7 +41,7 @@ class RulesTest {
         assertEquals("log", Routing.choose(list, "x.log", "text/plain")?.first?.target)
     }
     @Test fun invalidTypes() {
-        for (ext in listOf("PDF","*","a.b","")) assertThrows(IllegalArgumentException::class.java) {
+        for (ext in listOf("PDF","*","a/b","")) assertThrows(IllegalArgumentException::class.java) {
             Catalog.custom(ext, "video/mp4")
         }
         assertThrows(IllegalArgumentException::class.java) { Catalog.custom("abc", "video/*") }
