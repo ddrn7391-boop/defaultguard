@@ -46,7 +46,9 @@ class Router : Activity() {
                 contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                     ?.use { if (it.moveToFirst()) it.getString(0) else null }
             }.getOrNull() ?: uri.lastPathSegment
-            val type = intent.type ?: runCatching { contentResolver.getType(uri) }.getOrNull()
+            val supplied = intent.type?.substringBefore(';')?.trim()?.lowercase()
+            val type = if (supplied == null || supplied == Routing.generic || supplied == "*/*")
+                runCatching { contentResolver.getType(uri) }.getOrNull() ?: supplied else supplied
             val choice = Routing.choose(db.rules(), name, type)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
@@ -54,9 +56,11 @@ class Router : Activity() {
                 runCatching {
                     require(rule in db.rules())
                     val target = ComponentName.unflattenFromString(rule.target)!!
-                    val out = outgoing(uri, mime, target)
-                    require(inspect(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime))
-                        .candidates.any { it.id() == target }) { "目标不可用或不支持该类型" }
+                    val compatible = Routing.alternatives(mime).firstOrNull { candidate ->
+                        inspect(Intent(Intent.ACTION_VIEW).setDataAndType(uri, candidate))
+                            .candidates.any { it.id() == target }
+                    } ?: error("目标不可用或不支持该类型")
+                    val out = outgoing(uri, compatible, target)
                     lastUri = uri.hashCode()
                     lastTime = SystemClock.elapsedRealtime()
                     startActivity(out)
